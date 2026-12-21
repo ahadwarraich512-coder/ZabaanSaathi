@@ -25,7 +25,22 @@ $('submit').onclick=async()=>{try{const answers=questions.map((q,i)=>{const x=do
 $('load').onclick=loadLessons;loadLessons();
 const coachChat=$('coachChat'),coachInput=$('coachInput'),coachStatus=$('coachStatus');
 function addCoachLine(who,msg){const p=document.createElement('p');p.textContent=who+': '+msg;coachChat.append(p);coachChat.scrollTop=coachChat.scrollHeight}
-$('coachSend').onclick=()=>{const v=coachInput.value.trim();if(!v)return;addCoachLine('You',v);const s=v.toLowerCase();let tip='Sofia ki live AI response abhi connect nahi hui. Filhaal voice practice aur Spanish pronunciation use kar sakte ho.';if(/\b(hola|buenos días|buenas tardes)\b/.test(s))tip='¡Muy bien! Ye greeting sahi hai. Ab bolo: ¿Cómo estás? (Tum kaise ho?)';else if(/\b(me llamo|soy de|tengo)\b/.test(s))tip='Achha sentence pattern! Me llamo = Mera naam; Soy de = Main … se hoon; Tengo … años = Meri umar … saal hai.';else if(s.includes('gracias'))tip='¡De nada! Iska matlab hai Koi baat nahi.';addCoachLine('Sofia',tip);coachInput.value=''};
-$('coachSpeak').onclick=()=>{if(!('speechSynthesis'in window)){coachStatus.textContent='Is browser mein text-to-speech available nahi.';return}const u=new SpeechSynthesisUtterance('Hola. Me llamo Sofia. Estoy aquí para ayudarte a aprender español. ¿Cómo estás?');u.lang='es-ES';speechSynthesis.cancel();speechSynthesis.speak(u);coachStatus.textContent='Sofia Spanish mein bol rahi hai…'};
+let tutorHistory=[];
+async function sendToSofia(){
+ const message=coachInput.value.trim();if(!message)return;
+ addCoachLine('You',message);coachInput.value='';
+ $('coachSend').disabled=true;coachStatus.textContent='Sofia soch rahi hai…';
+ try{
+  const response=await fetch(API+'/tutor',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({message,language:$('coachLanguage').value,history:tutorHistory})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||'Sofia se connection nahi ho saka.');
+  addCoachLine('Sofia',data.reply);tutorHistory.push({role:'user',text:message},{role:'model',text:data.reply});tutorHistory=tutorHistory.slice(-10);
+  window.sofiaLastReply=data.reply;coachStatus.textContent='Sofia online · AI response ready';
+ }catch(e){addCoachLine('Sofia',e.message);coachStatus.textContent='Connection issue';}
+ finally{$('coachSend').disabled=false;coachInput.focus();}
+}
+$('coachSend').onclick=sendToSofia;
+coachInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendToSofia();}});
+$('coachSpeak').onclick=()=>{if(!('speechSynthesis'in window)){coachStatus.textContent='Is browser mein text-to-speech available nahi.';return}const text=window.sofiaLastReply||'Hola. Me llamo Sofia. Estoy aquí para ayudarte a aprender español. ¿Cómo estás?';const u=new SpeechSynthesisUtterance(text);u.lang=$('coachLanguage').value==='es'?'es-ES':$('coachLanguage').value==='en'?'en-US':'ur-PK';speechSynthesis.cancel();speechSynthesis.speak(u);coachStatus.textContent='Sofia ka jawab awaaz mein suna rahi hoon…'};
 $('coachMic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){coachStatus.textContent='Voice recognition is not supported in this browser. Try Chrome.';return}const r=new SR();r.lang='es-ES';r.interimResults=false;r.maxAlternatives=1;r.onstart=()=>coachStatus.textContent='Escuchando… Spanish mein bolo.';r.onerror=e=>coachStatus.textContent='Microphone error: '+e.error;r.onresult=e=>{coachInput.value=e.results[0][0].transcript;coachStatus.textContent='He escuchado: '+coachInput.value};r.start()};
 </script></body></html>
